@@ -4,3 +4,8 @@ dist/
 build/
 .DS_Store
 .vscode/
+backend - Copy/
+care-connect-main - Copy/
+.env
+*.env
+**/.env
