@@ -61,12 +61,17 @@ export default function DoctorSchedule() {
       <div className="grid gap-6 lg:grid-cols-[auto_1fr]">
         {/* Calendar */}
         <div className="rounded-xl border border-border bg-card p-4 shadow-card h-fit">
-          <Calendar
-            mode="single"
-            selected={selectedDate}
-            onSelect={(d) => d && setSelectedDate(d)}
-            className="pointer-events-auto"
-          />
+                      <Calendar
+              mode="single"
+              selected={selectedDate}
+              onSelect={(d) => d && setSelectedDate(d)}
+              className="pointer-events-auto"
+              modifiers={{ booked: (d) => appointments.some(a => a.date === format(d, 'yyyy-MM-dd')) }}
+              modifiersStyles={{ booked: { fontWeight: '900', border: 'solid 2px hsl(var(--primary))', color: 'hsl(var(--primary))' } }}
+            />
+            <div className="mt-4 text-xs text-center text-muted-foreground font-semibold">
+              * Highlighted dates contain appointments
+            </div>
         </div>
 
         {/* Day Schedule */}
@@ -81,11 +86,16 @@ export default function DoctorSchedule() {
             </span>
           </div>
 
-          {dayAppointments.length === 0 ? (
-            <div className="rounded-xl border border-border bg-card p-12 text-center shadow-card">
-              <CalendarDays className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-              <p className="text-muted-foreground">No appointments scheduled for this date</p>
-            </div>
+                      {dayAppointments.length === 0 ? (
+              <div className="rounded-xl border border-border bg-card p-12 text-center shadow-card"> 
+                <CalendarDays className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
+                <p className="text-muted-foreground mb-4">No appointments scheduled for this date</p>
+                {appointments.length > 0 && (
+                  <Button variant="outline" onClick={() => setSelectedDate(new Date(appointments.filter(a => a.status === 'scheduled')[0]?.date || appointments[0].date))}>
+                    Jump to Next Appointment ({appointments.filter(a => a.status === 'scheduled')[0]?.date || appointments[0].date})
+                  </Button>
+                )}
+              </div>
           ) : (
             <div className="space-y-3">
               {dayAppointments.map((apt, i) => (
@@ -150,3 +160,6 @@ export default function DoctorSchedule() {
     </div>
   );
 }
+
+
+

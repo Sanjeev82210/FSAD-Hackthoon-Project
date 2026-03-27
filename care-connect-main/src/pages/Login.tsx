@@ -16,12 +16,15 @@ export default function Login() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-        try {
+            try {
       if (isLogin) {
         const data = await loginUser({ email, password });
         loginState(data.user, data.token);
         toast.success('Logged in successfully');
-        window.location.href = '/';
+        // Let the state update flush and App component re-render correctly
+        setTimeout(() => {
+          window.location.href = '/';
+        }, 100);
       } else {
         await registerUser({ name, email, password, roleName });
         toast.success('Registered successfully! You can now log in.');
@@ -94,4 +97,5 @@ export default function Login() {
     </div>
   );
 }
+
 

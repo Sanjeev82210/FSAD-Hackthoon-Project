@@ -17,7 +17,11 @@ import Login from "@/pages/Login";
 const queryClient = new QueryClient();
 
 function AppRoutes() {
-  const { role, user } = useAuth();
+  const { role, user, loading } = useAuth() as any;
+
+  if (loading) {
+    return <div className="flex h-screen w-full items-center justify-center">Loading...</div>;
+  }
 
   if (!user) {
     return (
@@ -31,7 +35,9 @@ function AppRoutes() {
   return (
     <AppLayout>
       <Routes>
-        {role === 'patient' && (
+        <Route path="/login" element={<Navigate to="/" replace />} />
+        
+                {role === 'patient' && (
           <>
             <Route path="/" element={<FindDoctors />} />
             <Route path="/my-appointments" element={<MyAppointments />} />
@@ -72,3 +78,7 @@ const App = () => (
 );
 
 export default App;
+
+
+
+

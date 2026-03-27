@@ -14,27 +14,39 @@ interface AuthContextType {
   role: UserRole | null;
   loginState: (user: User, token: string) => void;
   logoutState: () => void;
+  loading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(null);
+    const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<UserRole | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Check if user is logged in from localStorage on mount
-    const storedUser = localStorage.getItem('user');
-    const storedToken = localStorage.getItem('token');
-    
-    if (storedUser && storedToken) {
-      const parsedUser = JSON.parse(storedUser);
-      setUser(parsedUser);
-      setRole(parsedUser.role);
-    }
+    const initAuth = () => {
+        const storedUser = localStorage.getItem('user');
+        const storedToken = localStorage.getItem('token');
+
+        if (storedUser && storedToken) {
+            try {
+                const parsedUser = JSON.parse(storedUser);
+                setUser(parsedUser);
+                setRole(parsedUser.role);
+            } catch (e) {
+                localStorage.removeItem('user');
+                localStorage.removeItem('token');
+            }
+        }
+        setLoading(false);
+    };
+    initAuth();
   }, []);
 
   const loginState = (newUser: User, token: string) => {
+    localStorage.setItem('user', JSON.stringify(newUser));
+    localStorage.setItem('token', token);
     setUser(newUser);
     setRole(newUser.role);
   };
@@ -45,8 +57,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setRole(null);
   };
 
-  return (
-    <AuthContext.Provider value={{ user, role, loginState, logoutState }}>
+    return (
+    <AuthContext.Provider value={{ user, role, loginState, logoutState, loading }}>
       {children}
     </AuthContext.Provider>
   );
@@ -57,3 +69,6 @@ export const useAuth = () => {
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
   return ctx;
 };
+
+
+

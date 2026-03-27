@@ -1,0 +1,79 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
+import { Toaster as Sonner } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import AppLayout from "@/components/AppLayout";
+import FindDoctors from "@/pages/FindDoctors";
+import MyAppointments from "@/pages/MyAppointments";
+import DoctorSchedule from "@/pages/DoctorSchedule";
+import AdminDashboard from "@/pages/AdminDashboard";
+import AdminDoctors from "@/pages/AdminDoctors";
+import AdminDepartments from "@/pages/AdminDepartments";
+import NotFound from "./pages/NotFound.tsx";
+import Login from "@/pages/Login";
+
+const queryClient = new QueryClient();
+
+function AppRoutes() {
+  const { role, user, loading } = useAuth() as any;
+
+  if (loading) {
+    return <div className="flex h-screen w-full items-center justify-center">Loading...</div>;
+  }
+
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <AppLayout>
+      <Routes>
+        {role === 'patient' && (
+          <>
+            <Route path="/" element={<FindDoctors />} />
+            <Route path="/my-appointments" element={<MyAppointments />} />
+          </>
+        )}
+        {role === 'doctor' && (
+          <>
+            <Route path="/" element={<DoctorSchedule />} />
+            <Route path="/doctor-schedule" element={<DoctorSchedule />} />
+          </>
+        )}
+        {role === 'admin' && (
+          <>
+            <Route path="/" element={<AdminDashboard />} />
+            <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="/admin/doctors" element={<AdminDoctors />} />
+            <Route path="/admin/departments" element={<AdminDepartments />} />
+          </>
+        )}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </AppLayout>
+  );
+}
+
+const App = () => (
+  <QueryClientProvider client={queryClient}>
+    <TooltipProvider>
+      <Toaster />
+      <Sonner />
+      <BrowserRouter>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </BrowserRouter>
+    </TooltipProvider>
+  </QueryClientProvider>
+);
+
+export default App;
+
