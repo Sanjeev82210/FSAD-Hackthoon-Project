@@ -176,8 +176,8 @@ export const getAllDoctors = async () => {
   return response.data;
 };
 
-export const approveDoctor = async (id: number) => {
-  const response = await api.put(`/admin/approve-doctor/${id}`);
+export const approveDoctor = async (id: number, departmentId: number) => {
+  const response = await api.put(`/admin/approve-doctor/${id}`, { departmentId });
   return response.data;
 };
 

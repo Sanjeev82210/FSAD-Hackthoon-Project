@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { getAllDoctors, approveDoctor, rejectDoctor, generateDoctorSlots } from '@/lib/api';
+import { getAllDoctors, approveDoctor, rejectDoctor, generateDoctorSlots, assignDoctorDepartment } from '@/lib/api';
+import { api } from '@/lib/api';
 import { Doctor } from '@/data/types';
 import { toast } from 'sonner';
-import { Search, CheckCircle, XCircle, Clock, Star, CalendarPlus } from 'lucide-react';
+import { Search, CheckCircle, XCircle, Clock, Star, CalendarPlus, Building2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -22,6 +23,15 @@ export default function AdminDoctors() {
   const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'approved'>('all');
   // AlertDialog state for reject confirmation
   const [rejectTarget, setRejectTarget] = useState<{ id: number; name: string } | null>(null);
+  // Approve with Department modal
+  const [approveTarget, setApproveTarget] = useState<{ id: number; name: string } | null>(null);
+  const [departments, setDepartments] = useState<{ id: number; name: string }[]>([]);
+  const [selectedDeptId, setSelectedDeptId] = useState<number | ''>('');
+  const [approving, setApproving] = useState(false);
+  // Assign Department modal (for already-approved doctors with no department)
+  const [assignTarget, setAssignTarget] = useState<{ id: number; name: string } | null>(null);
+  const [assignDeptId, setAssignDeptId] = useState<number | ''>('');
+  const [assigning, setAssigning] = useState(false);
   // Generate Slots dialog state
   const [slotTarget, setSlotTarget] = useState<{ id: number; name: string } | null>(null);
   const [slotDate, setSlotDate] = useState('');
@@ -43,13 +53,71 @@ export default function AdminDoctors() {
 
   useEffect(() => { fetchDoctors(); }, []);
 
-  const handleApprove = async (id: number, name: string) => {
+  const handleApprove = async () => {
+    if (!approveTarget || !selectedDeptId) return;
+    setApproving(true);
     try {
-      await approveDoctor(id);
-      toast.success(`${name} approved successfully!`);
-      setDoctorsList(prev => prev.map(d => d.id === id ? { ...d, is_approved: true } : d));
-    } catch {
-      toast.error('Failed to approve doctor');
+      await approveDoctor(Number(approveTarget.id), Number(selectedDeptId));
+      const deptName = departments.find(d => d.id === selectedDeptId)?.name ?? 'department';
+      toast.success(`${approveTarget.name} approved and assigned to ${deptName}!`);
+      setDoctorsList(prev => prev.map(d =>
+        d.id === approveTarget.id
+          ? { ...d, is_approved: true, department: deptName }
+          : d
+      ));
+      setApproveTarget(null);
+      setSelectedDeptId('');
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Failed to approve doctor');
+    } finally {
+      setApproving(false);
+    }
+  };
+
+  // When the approve modal opens, fetch departments if not already loaded
+  const openApproveModal = async (id: number, name: string) => {
+    setApproveTarget({ id, name });
+    setSelectedDeptId('');
+    if (departments.length === 0) {
+      try {
+        const res = await api.get('/departments');
+        setDepartments(res.data.departments || []);
+      } catch {
+        toast.error('Failed to load departments');
+      }
+    }
+  };
+
+  // Assign department to an already-approved doctor who has no department
+  const openAssignModal = async (id: number, name: string) => {
+    setAssignTarget({ id, name });
+    setAssignDeptId('');
+    if (departments.length === 0) {
+      try {
+        const res = await api.get('/departments');
+        setDepartments(res.data.departments || []);
+      } catch {
+        toast.error('Failed to load departments');
+      }
+    }
+  };
+
+  const handleAssignDepartment = async () => {
+    if (!assignTarget || !assignDeptId) return;
+    setAssigning(true);
+    try {
+      await assignDoctorDepartment(Number(assignTarget.id), Number(assignDeptId));
+      const deptName = departments.find(d => d.id === assignDeptId)?.name ?? 'department';
+      toast.success(`${assignTarget.name} assigned to ${deptName}!`);
+      setDoctorsList(prev => prev.map(d =>
+        d.id === assignTarget.id ? { ...d, department: deptName } : d
+      ));
+      setAssignTarget(null);
+      setAssignDeptId('');
+    } catch (err: any) {
+      toast.error(err.response?.data?.error || 'Failed to assign department');
+    } finally {
+      setAssigning(false);
     }
   };
 
@@ -213,7 +281,7 @@ export default function AdminDoctors() {
                       <Button
                         size="sm"
                         className="flex-1 bg-success text-success-foreground hover:bg-success/90"
-                        onClick={() => handleApprove(Number(doc.id), doc.name)}
+                        onClick={() => openApproveModal(Number(doc.id), doc.name)}
                       >
                         <CheckCircle className="h-3.5 w-3.5 mr-1" />
                         Approve
@@ -226,6 +294,24 @@ export default function AdminDoctors() {
                       >
                         <XCircle className="h-3.5 w-3.5 mr-1" />
                         Reject
+                      </Button>
+                    </div>
+                  )}
+                  {/* Assign Department — for approved doctors with no department */}
+                  {doc.is_approved && !(doc as any).department && (
+                    <div className="pt-1 border-t border-warning/30 bg-warning/5 rounded-b-xl -mx-5 -mb-4 px-5 pb-4">
+                      <p className="text-[11px] text-warning-foreground mb-2 flex items-center gap-1">
+                        <Building2 className="h-3 w-3" />
+                        No department assigned
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full gap-1.5 text-warning-foreground border-warning/40 hover:bg-warning/10"
+                        onClick={() => openAssignModal(Number(doc.id), doc.name)}
+                      >
+                        <Building2 className="h-3.5 w-3.5" />
+                        Assign Department
                       </Button>
                     </div>
                   )}
@@ -249,6 +335,86 @@ export default function AdminDoctors() {
           </div>
         )}
       </div>
+
+      {/* Assign Department Dialog (for already-approved doctors) */}
+      <Dialog open={!!assignTarget} onOpenChange={(open) => { if (!open) { setAssignTarget(null); setAssignDeptId(''); } }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Building2 className="h-5 w-5 text-warning-foreground" />
+              Assign Department
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              <strong>{assignTarget?.name}</strong> is approved but has no department. Assign one below:
+            </p>
+            <div>
+              <Label className="text-sm font-medium mb-1.5 block">Department *</Label>
+              <select
+                value={assignDeptId}
+                onChange={e => setAssignDeptId(Number(e.target.value))}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="">— Select a department —</option>
+                {departments.map(dept => (
+                  <option key={dept.id} value={dept.id}>{dept.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setAssignTarget(null); setAssignDeptId(''); }}>Cancel</Button>
+            <Button
+              onClick={handleAssignDepartment}
+              disabled={!assignDeptId || assigning}
+              className="bg-primary text-primary-foreground"
+            >
+              {assigning ? 'Assigning…' : 'Assign Department'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Approve with Department Dialog */}
+      <Dialog open={!!approveTarget} onOpenChange={(open) => { if (!open) { setApproveTarget(null); setSelectedDeptId(''); } }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle className="h-5 w-5 text-success" />
+              Approve Doctor
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Approving <strong>{approveTarget?.name}</strong>. Select a department to assign them to:
+            </p>
+            <div>
+              <Label className="text-sm font-medium mb-1.5 block">Department *</Label>
+              <select
+                value={selectedDeptId}
+                onChange={e => setSelectedDeptId(Number(e.target.value))}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="">— Select a department —</option>
+                {departments.map(dept => (
+                  <option key={dept.id} value={dept.id}>{dept.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setApproveTarget(null); setSelectedDeptId(''); }}>Cancel</Button>
+            <Button
+              onClick={handleApprove}
+              disabled={!selectedDeptId || approving}
+              className="bg-success text-success-foreground hover:bg-success/90"
+            >
+              {approving ? 'Approving…' : 'Approve & Assign'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Reject Confirmation AlertDialog (replaces window.confirm) */}
       <AlertDialog open={!!rejectTarget} onOpenChange={() => setRejectTarget(null)}>

@@ -20,8 +20,10 @@ app.use(cors({
     origin: [
         'http://localhost:8080',
         'http://localhost:5173',
+        'http://localhost:8081',
         'http://127.0.0.1:8080',
         'http://127.0.0.1:5173',
+        'http://127.0.0.1:8081',
     ],
     credentials: true,
 }));
@@ -914,7 +916,7 @@ app.get('/api/admin/stats', authenticateToken, isAdmin, async (req, res) => {
             FROM appointments a
             JOIN slots s ON a.slot_id = s.id
             WHERE s.slot_date >= CURDATE() - INTERVAL 7 DAY
-            GROUP BY DATE_FORMAT(s.slot_date, '%Y-%m-%d')
+            GROUP BY DATE_FORMAT(s.slot_date, '%Y-%m-%d'), DATE_FORMAT(s.slot_date, '%a')
             ORDER BY date ASC
         `);
 
@@ -934,17 +936,17 @@ app.get('/api/admin/stats', authenticateToken, isAdmin, async (req, res) => {
             FROM departments dep
             JOIN doctors d ON dep.id = d.department_id
             JOIN appointments a ON d.id = a.doctor_id
-            GROUP BY dep.id
+            GROUP BY dep.id, dep.name
             ORDER BY count DESC
             LIMIT 5
         `);
 
         res.json({
-            total_doctors,
-            total_patients,
-            total_departments,
-            total_appointments,
-            pending_approvals,
+            total_doctors:      Number(total_doctors),
+            total_patients:     Number(total_patients),
+            total_departments:  Number(total_departments),
+            total_appointments: Number(total_appointments),
+            pending_approvals:  Number(pending_approvals),
             completion_rate: completionRate,
             appointmentsPerDay,
             deptStats,
@@ -985,8 +987,8 @@ app.get('/api/admin/appointments', authenticateToken, isAdmin, async (req, res) 
             query += ' WHERE a.status = ?';
             params.push(status);
         }
-        query += ' ORDER BY s.slot_date DESC, s.start_time DESC LIMIT ? OFFSET ?';
-        params.push(safeLimit, safeOffset);
+        query += ` ORDER BY s.slot_date DESC, s.start_time DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`;
+        // safeLimit and safeOffset are mathematically clamped numbers, 100% safe from SQLi
 
         const [appointments] = await pool.execute(query, params);
 
@@ -1041,26 +1043,41 @@ app.get('/api/admin/all-doctors', authenticateToken, isAdmin, async (req, res) =
 });
 
 app.put('/api/admin/approve-doctor/:id', authenticateToken, isAdmin, async (req, res) => {
+    const { departmentId } = req.body;
+    const parsedDeptId = Number(departmentId);
+
+    if (!departmentId || !Number.isInteger(parsedDeptId) || parsedDeptId <= 0) {
+        return res.status(400).json({ error: 'A valid department must be selected before approving a doctor.' });
+    }
+
     try {
+        // Verify that the department actually exists
+        const [depts]: any = await pool.execute('SELECT id FROM departments WHERE id = ?', [parsedDeptId]);
+        if (depts.length === 0) {
+            return res.status(404).json({ error: 'Selected department does not exist.' });
+        }
+
         const [result]: any = await pool.execute(
-            'UPDATE doctors SET is_approved = TRUE WHERE id = ?',
-            [req.params.id]
+            'UPDATE doctors SET is_approved = TRUE, department_id = ? WHERE id = ?',
+            [parsedDeptId, req.params.id]
         );
         if (result.affectedRows === 0) return res.status(404).json({ error: 'Doctor not found' });
 
         // Notify doctor via email
         const [doctorInfo]: any = await pool.execute(
-            'SELECT u.name, u.email FROM users u WHERE u.id = ?', [req.params.id]
+            'SELECT u.name, u.email, dep.name AS deptName FROM users u JOIN doctors d ON u.id = d.id LEFT JOIN departments dep ON d.department_id = dep.id WHERE u.id = ?',
+            [req.params.id]
         );
         if (doctorInfo.length > 0) {
             sendEmail(doctorInfo[0].email, 'Account Approved — CareConnect', `
                 <h2 style="color:#0f766e;">Your Account Has Been Approved!</h2>
                 <p>Dear Dr. ${doctorInfo[0].name},</p>
-                <p>Your CareConnect doctor account has been approved by the admin. You can now log in and start accepting patient appointments.</p>
+                <p>Your CareConnect doctor account has been approved and you have been assigned to the <strong>${doctorInfo[0].deptName}</strong> department.</p>
+                <p>You can now log in and start accepting patient appointments.</p>
             `);
         }
 
-        res.json({ message: 'Doctor approved successfully' });
+        res.json({ message: 'Doctor approved and assigned to department successfully' });
     } catch (error) {
         res.status(500).json({ error: 'Failed to approve doctor' });
     }
